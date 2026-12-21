@@ -17,7 +17,7 @@ class SiginView(Login):
             # 点击 Log In 按钮
             logging.info('开始查找 Log In 按钮...')
             login_btn = self.find_one_fast(Login.LOGIN_LOCATORS, timeout=5)
-            login_btn.click()
+            self.click_with_black_friday_dismissal(login_btn)
             logging.info('已点击 Log In 按钮')
             self.find_one(Login.EMAIL_LOCATORS, timeout=8)
 
@@ -35,7 +35,7 @@ class SiginView(Login):
 
             # 点击登录提交按钮
             btn_el = self.find_one_fast(Login.BTN_LOCATORS, timeout=3, clickable=True)
-            btn_el.click()
+            self.click_with_black_friday_dismissal(btn_el)
 
             # 断言登录成功（避免使用恒存在元素导致假通过）
             if not self._is_login_success():
