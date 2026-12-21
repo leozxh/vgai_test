@@ -9,7 +9,7 @@ import unittest
 import importlib.util
 import urllib.request
 from datetime import datetime
-from selenium.common.exceptions import TimeoutException
+from selenium.common.exceptions import ElementClickInterceptedException, TimeoutException
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.common.by import By
@@ -19,6 +19,56 @@ from baseView.baseView import BaseView
 
 class Common(BaseView):
     """常用功能封装类"""
+
+    def dismiss_black_friday_popup(self):
+        """关闭已知的黑五或圣诞活动弹窗，不触碰其他对话框。"""
+        overlay_selector = '.campaign-popup-overlay[data-state="open"]'
+        dialog_selector = '.campaign-popup-dialog[role="dialog"][data-state="open"]'
+        christmas_selector = (
+            'button[data-ga-action-name="christmas_popup_cta"], '
+            'button[data-ga-action-name="campaign_popup_page_holiday"]'
+        )
+        # 隐式等待会让 find_elements 在没有弹窗时每次多等 2 秒。
+        if not self.driver.execute_script(
+            'return Boolean(document.querySelector(arguments[0]));', overlay_selector
+        ):
+            return False
+
+        for dialog in self.driver.find_elements(By.CSS_SELECTOR, dialog_selector):
+            if not dialog.is_displayed():
+                continue
+            # 圣诞弹窗没有黑五标题，轮播切换后仍可通过 Holiday Sale 分页识别。
+            is_christmas = self.driver.execute_script(
+                'return Boolean(arguments[0].querySelector(arguments[1]));',
+                dialog, christmas_selector,
+            )
+            if not is_christmas:
+                titles = dialog.find_elements(By.CSS_SELECTOR, '.campaign-popup-title')
+                if not any(title.is_displayed() and 'black friday' in title.text.lower()
+                           for title in titles):
+                    continue
+            close = dialog.find_element(
+                By.CSS_SELECTOR,
+                'button[aria-label="Close campaign popup"]'
+                '[data-ga-action-name="campaign_popup_dismiss"]',
+            )
+            close.click()
+            WebDriverWait(self.driver, 5).until(
+                EC.invisibility_of_element_located((By.CSS_SELECTOR, overlay_selector))
+            )
+            logging.info('已关闭 %s 活动弹窗', 'Christmas' if is_christmas else 'Black Friday')
+            return True
+        return False
+
+    def click_with_black_friday_dismissal(self, element):
+        """点击前关闭活动弹窗；若弹窗恰好延迟出现，仅重试一次。"""
+        self.dismiss_black_friday_popup()
+        try:
+            element.click()
+        except ElementClickInterceptedException:
+            if not self.dismiss_black_friday_popup():
+                raise
+            element.click()
 
     def get_current_time(self):
         return time.strftime("%Y-%m-%d %H_%M_%S")

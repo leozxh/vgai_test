@@ -11,9 +11,7 @@ from businessView.appView import AppView
 class FastAppView(AppView):
     """保留真实定位逻辑，只缩短静态测试页的等待时间。"""
 
-    def find_one_fast(self, locators, timeout=2, clickable=False):
-        return super().find_one_fast(locators, timeout=0.2, clickable=clickable)
-
+    HOME_CARDS_TIMEOUT = 0.3
 
 class AppSectionsTest(unittest.TestCase):
     @classmethod
@@ -41,9 +39,33 @@ class AppSectionsTest(unittest.TestCase):
                 <a class="home-hot-card"><h3>Creation template</h3></a>
               </div>
             </div>
-            <h2>Models</h2>
+            <h2>Models</h2><div class="home-models-grid">
+              <div data-ga-action-name="home_model_example"><span>Example</span></div>
+            </div>
         ''')
         self.assertTrue(self.view.is_hot_models_visible())
+
+    def test_home_feed_arriving_after_old_deadline(self):
+        self.show_page('''
+            <h2>Popular AI Creation Tools</h2><div class="home-hot-list"></div>
+            <h2>Models</h2><div class="home-models-grid">
+              <div data-ga-action-name="home_model_example"><span>Example</span></div>
+            </div>
+            <script>
+              setTimeout(() => document.querySelector('.home-hot-list').innerHTML =
+                '<a class="home-hot-card"><h3>Creation template</h3></a>', 12500);
+            </script>
+        ''')
+        self.assertTrue(AppView(self.driver).is_hot_models_visible())
+
+    def test_models_heading_and_hidden_card_do_not_count(self):
+        self.show_page('''
+            <div class="home-hot-list"><a class="home-hot-card"><h3>Tool</h3></a></div>
+            <h2>Models</h2><div class="home-models-grid">
+              <div hidden data-ga-action-name="home_model_example"><span>Hidden model</span></div>
+            </div>
+        ''')
+        self.assertFalse(self.view.is_hot_models_visible())
 
     def test_heading_without_creation_card_fails(self):
         self.show_page('<h2>Popular AI Creation Tools</h2><h2>Models</h2>')

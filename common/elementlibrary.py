@@ -82,8 +82,7 @@ class AppPage(Common):
     ]
 
     MODELS_SECTION_LOCATORS = [
-        (By.XPATH, "//*[self::h1 or self::h2 or self::h3][normalize-space(.)='Models']"),
-        (By.XPATH, "//button[contains(normalize-space(.), 'View All Models')]"),
+        (By.CSS_SELECTOR, '.home-models-grid [data-ga-action-name^="home_model_"] span'),
     ]
 
     # 新版页脚公司政策入口（旧版 Upgrade/Terms 展示项已移除）。

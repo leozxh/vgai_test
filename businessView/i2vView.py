@@ -6,6 +6,7 @@ import time
 from urllib.parse import urlsplit
 from common.elementlibrary import ImageToVideo
 from selenium.webdriver.common.by import By
+from selenium.common.exceptions import ElementClickInterceptedException
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 
@@ -36,7 +37,7 @@ class I2VView(ImageToVideo):
         try:
             logging.info('点击 Inspiration 按钮...')
             btn = self.find_one_fast(ImageToVideo.INSPIRATION_BTN_LOCATORS, timeout=5)
-            btn.click()
+            self.click_with_black_friday_dismissal(btn)
             # 点击后等待模板或输入框出现
             try:
                 self.find_one_fast(ImageToVideo.INSPIRATION_TEMPLATE_LOCATORS, timeout=5)
@@ -58,6 +59,7 @@ class I2VView(ImageToVideo):
                 template = self.find_one(ImageToVideo.INSPIRATION_TEMPLATE_LOCATORS, timeout=4, clickable=True)
                 self.driver.execute_script("arguments[0].scrollIntoView(true);", template)
                 time.sleep(0.2)
+                self.dismiss_black_friday_popup()
                 self.driver.execute_script("arguments[0].click();", template)
                 logging.info('已通过稳定定位器选择 Inspiration 模板')
                 self.find_one_fast(ImageToVideo.PROMPT_TEXTAREA_LOCATORS, timeout=6)
@@ -82,6 +84,7 @@ class I2VView(ImageToVideo):
             if template:
                 self.driver.execute_script("arguments[0].scrollIntoView(true);", template)
                 time.sleep(0.2)
+                self.dismiss_black_friday_popup()
                 self.driver.execute_script("arguments[0].click();", template)
                 src = template.get_attribute('src') or ''
                 logging.info(f'已选择第一个 Inspiration 模板: {src[:80]}')
@@ -135,8 +138,14 @@ class I2VView(ImageToVideo):
             self.driver.execute_script("arguments[0].scrollIntoView(true);", btn)
             time.sleep(0.2)
             try:
-                btn.click()
+                self.click_with_black_friday_dismissal(btn)
+            except ElementClickInterceptedException:
+                raise
             except Exception:
+                if self.driver.execute_script(
+                    'return Boolean(document.querySelector(".campaign-popup-overlay[data-state=open]"));'
+                ):
+                    raise
                 self.driver.execute_script("arguments[0].click();", btn)
             logging.info('已点击 Create')
             return True

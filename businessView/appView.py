@@ -4,6 +4,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import logging
 import time
 from urllib.parse import urlsplit
+from selenium.common.exceptions import ElementClickInterceptedException, StaleElementReferenceException, TimeoutException
 from selenium.webdriver.support.ui import WebDriverWait
 from common.caps import DriverManager
 from common.elementlibrary import AppPage
@@ -35,6 +36,7 @@ class AppView(AppPage):
                     "return document.body && document.body.innerText.trim().length > 0"
                 ))
             )
+            self.dismiss_black_friday_popup()
             return True
         except Exception as e:
             logging.error(f'访问 App 页面失败: {str(e)}')
@@ -52,11 +54,29 @@ class AppView(AppPage):
         except Exception:
             return False
 
+    # NAS 上 Models 可先于异步 home/feed 渲染；两个区域共用一段等待时间。
+    HOME_CARDS_TIMEOUT = 35
+
     def is_hot_models_visible(self):
+        groups = {'Hot': self.HOT_SECTION_LOCATORS, 'Models': self.MODELS_SECTION_LOCATORS}
+        visible = {}
+
+        def both_have_cards(driver):
+            for name, locators in groups.items():
+                visible[name] = any(
+                    element.is_displayed() and element.text.strip()
+                    for locator in locators for element in driver.find_elements(*locator)
+                )
+            return all(visible.values())
+
         try:
-            self.find_one_fast(AppPage.HOT_SECTION_LOCATORS, timeout=10)
-            self.find_one_fast(AppPage.MODELS_SECTION_LOCATORS, timeout=10)
+            WebDriverWait(self.driver, self.HOME_CARDS_TIMEOUT,
+                          ignored_exceptions=(StaleElementReferenceException,)).until(both_have_cards)
             return True
+        except TimeoutException:
+            logging.error('等待首页具名可见卡片超时：Hot=%s，Models=%s',
+                          visible.get('Hot'), visible.get('Models'))
+            return False
         except Exception as e:
             logging.error(f'创作工具卡片/Models 区域验证失败: {str(e)}')
             return False
@@ -117,10 +137,17 @@ class AppView(AppPage):
             self.driver.execute_script("arguments[0].scrollIntoView(true);", element)
             time.sleep(0.2)
             try:
-                element.click()
+                self.click_with_black_friday_dismissal(element)
                 logging.info(f'成功点击{element_name}')
                 return True
+            except ElementClickInterceptedException:
+                raise
             except Exception:
+                # 其他点击异常保留原来的兜底，但不能隔着活动遮罩强行点击。
+                if self.driver.execute_script(
+                    'return Boolean(document.querySelector(".campaign-popup-overlay[data-state=open]"));'
+                ):
+                    raise
                 logging.info(f'{element_name}普通点击失败，尝试JavaScript点击')
                 self.driver.execute_script("arguments[0].click();", element)
                 logging.info(f'成功使用JavaScript点击{element_name}')
@@ -134,7 +161,8 @@ class AppView(AppPage):
         try:
             logging.info(f'开始点击 {feature_name}...')
             element = self.find_one_fast(locators, timeout=15)
-            self.safe_click_element(element, feature_name)
+            if not self.safe_click_element(element, feature_name):
+                return False
             WebDriverWait(self.driver, 10).until(
                 lambda d: any(kw.lower() in d.current_url.lower() for kw in expected_keywords)
             )
