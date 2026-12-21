@@ -4,7 +4,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import logging
 import time
 from urllib.parse import urlsplit
-from selenium.common.exceptions import ElementClickInterceptedException
+from selenium.common.exceptions import ElementClickInterceptedException, StaleElementReferenceException, TimeoutException
 from selenium.webdriver.support.ui import WebDriverWait
 from common.caps import DriverManager
 from common.elementlibrary import AppPage
@@ -54,11 +54,29 @@ class AppView(AppPage):
         except Exception:
             return False
 
+    # NAS 上 Models 可先于异步 home/feed 渲染；两个区域共用一段等待时间。
+    HOME_CARDS_TIMEOUT = 35
+
     def is_hot_models_visible(self):
+        groups = {'Hot': self.HOT_SECTION_LOCATORS, 'Models': self.MODELS_SECTION_LOCATORS}
+        visible = {}
+
+        def both_have_cards(driver):
+            for name, locators in groups.items():
+                visible[name] = any(
+                    element.is_displayed() and element.text.strip()
+                    for locator in locators for element in driver.find_elements(*locator)
+                )
+            return all(visible.values())
+
         try:
-            self.find_one_fast(AppPage.HOT_SECTION_LOCATORS, timeout=10)
-            self.find_one_fast(AppPage.MODELS_SECTION_LOCATORS, timeout=10)
+            WebDriverWait(self.driver, self.HOME_CARDS_TIMEOUT,
+                          ignored_exceptions=(StaleElementReferenceException,)).until(both_have_cards)
             return True
+        except TimeoutException:
+            logging.error('等待首页具名可见卡片超时：Hot=%s，Models=%s',
+                          visible.get('Hot'), visible.get('Models'))
+            return False
         except Exception as e:
             logging.error(f'创作工具卡片/Models 区域验证失败: {str(e)}')
             return False
